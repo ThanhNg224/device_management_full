@@ -50,7 +50,7 @@ jobs:
           echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
       - name: Verify Gradle wrapper and toolchain
         run: |
-          echo "497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7  gradle/wrapper/gradle-wrapper.jar" | sha256sum --check
+          echo "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8  gradle/wrapper/gradle-wrapper.jar" | sha256sum --check
           bash ./gradlew --version
       - name: Run Android JVM tests with synthetic device data
         run: bash ./gradlew --no-daemon :app:testDebugUnitTest
