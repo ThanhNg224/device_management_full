@@ -2,13 +2,12 @@ package com.example.device_manager.feature.deviceinfo.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.device_manager.feature.deviceinfo.domain.DeviceDashboardGateway
+import com.example.device_manager.feature.deviceinfo.domain.ObserveDeviceDashboard
 import com.example.device_manager.feature.deviceinfo.presentation.model.DeviceInfoUiState
+import com.example.device_manager.feature.deviceinfo.presentation.model.applyDashboardUpdate
 import com.example.device_manager.feature.heartbeat.domain.entities.RemoteCommand
-import com.example.device_manager.feature.heartbeat.domain.usecases.GetDeviceSerialNumberUseCase
 import com.example.device_manager.feature.heartbeat.domain.usecases.HandleRemoteCommandUseCase
-import com.example.device_manager.feature.heartbeat.domain.usecases.ObserveDeviceConfigUseCase
-import com.example.device_manager.feature.heartbeat.domain.usecases.ObserveDevicePerformanceUseCase
-import com.example.device_manager.feature.heartbeat.domain.usecases.ObserveTargetAppVersionUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,10 +21,8 @@ import javax.inject.Inject
 
 @HiltViewModel
 class DeviceInfoViewModel @Inject constructor(
-    private val observeDeviceConfigUseCase: ObserveDeviceConfigUseCase,
-    private val observeDevicePerformanceUseCase: ObserveDevicePerformanceUseCase,
-    private val observeTargetAppVersionUseCase: ObserveTargetAppVersionUseCase,
-    private val getDeviceSerialNumberUseCase: GetDeviceSerialNumberUseCase,
+    observeDashboard: ObserveDeviceDashboard,
+    private val dashboard: DeviceDashboardGateway,
     private val handleRemoteCommandUseCase: HandleRemoteCommandUseCase,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(DeviceInfoUiState())
@@ -36,39 +33,16 @@ class DeviceInfoViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            observeDeviceConfigUseCase().collect { config ->
-                _uiState.update {
-                    it.copy(
-                        brightnessPercent = config.brightnessPercent,
-                        volumePercent = config.volumePercent,
-                    )
-                }
-            }
-        }
-
-        viewModelScope.launch {
-            observeDevicePerformanceUseCase().collect { performance ->
-                _uiState.update {
-                    it.copy(
-                        cpuUsage = performance.cpuUsage,
-                        ramUsage = performance.ramUsage,
-                        temperatureCelsius = performance.temperatureCelsius,
-                        romUsage = performance.romUsage,
-                    )
-                }
-            }
-        }
-
-        viewModelScope.launch {
-            observeTargetAppVersionUseCase().collect { version ->
-                _uiState.update { it.copy(version = version) }
+            observeDashboard().collect { update ->
+                _uiState.update { it.applyDashboardUpdate(update) }
             }
         }
     }
 
     fun onPhoneStatePermissionGranted() {
         viewModelScope.launch {
-            _uiState.update { it.copy(serial = getDeviceSerialNumberUseCase()) }
+            val serial = dashboard.serial()
+            _uiState.update { it.copy(serial = serial) }
         }
     }
 
