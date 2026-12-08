@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.example.device_manager"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.example.device_manager"
