@@ -1,6 +1,5 @@
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.jetbrains.kotlin.android)
     alias(libs.plugins.jetbrains.kotlin.plugin.compose)
     alias(libs.plugins.hilt.android)
     alias(libs.plugins.ksp)
@@ -45,12 +44,7 @@ android {
 }
 
 kotlin {
-    // optional but nice to keep toolchains consistent
     jvmToolchain(17)
-
-    compilerOptions {
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
-    }
 }
 
 dependencies {

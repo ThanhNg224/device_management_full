@@ -1,7 +1,7 @@
 [versions]
-agp = "8.13.2"
-kotlin = "2.2.21"
-ksp = "2.2.21-2.0.4"
+agp = "9.5.3"
+kotlin = "2.4.0"
+ksp = "2.3.14"
 coreKtx = "1.17.0"
 activityCompose = "1.12.4"
 lifecycleRuntimeKtx = "2.10.0"
@@ -11,7 +11,7 @@ espressoCore = "3.7.0"
 composeBom = "2025.12.00"
 nanohttpd = "2.3.1"
 okhttp = "5.3.2"
-hilt = "2.57.2"
+hilt = "2.59.2"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -38,7 +38,6 @@ hilt-android-compiler = { group = "com.google.dagger", name = "hilt-android-comp
 [plugins]
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 android-application = { id = "com.android.application", version.ref = "agp" }
-jetbrains-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 jetbrains-kotlin-plugin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 hilt-android = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
 

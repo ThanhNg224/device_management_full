@@ -29,7 +29,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Prepare Android API 36 and Build Tools 35.0.0
+      - name: Prepare Android API 36 with Android CLI
         run: |
           sdk="$RUNNER_TEMP/android-sdk"
           archive="$RUNNER_TEMP/android-commandline-tools.zip"
@@ -40,14 +40,17 @@ jobs:
           mkdir -p "$sdk/cmdline-tools"
           unzip -q "$archive" -d "$sdk/cmdline-tools"
           mv "$sdk/cmdline-tools/cmdline-tools" "$sdk/cmdline-tools/latest"
-          sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
-          (set +o pipefail; yes | "$sdkmanager" --sdk_root="$sdk" --licenses >/dev/null)
-          "$sdkmanager" --sdk_root="$sdk" 'platform-tools' 'platforms;android-36' 'build-tools;35.0.0'
+          # Reuse only licenses already accepted by the GitHub-hosted image.
+          cp -a "${ANDROID_HOME:?runner SDK is required}/licenses" "$sdk/"
+          android="$sdk/cmdline-tools/latest/bin/android"
+          "$android" --sdk="$sdk" sdk install platforms/android-36 build-tools/36.0.0
+          test -s "$sdk/platforms/android-36/android.jar"
+          test -x "$sdk/build-tools/36.0.0/aapt"
           echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
       - name: Verify Gradle wrapper and toolchain
         run: |
-          echo "ad16bca46cb71bb5887c546860d93992aeee35c1fdaf4a242b0a612375d937e0  gradle/wrapper/gradle-wrapper.jar" | sha256sum --check
+          echo "497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7  gradle/wrapper/gradle-wrapper.jar" | sha256sum --check
           bash ./gradlew --version
       - name: Run Android JVM tests with synthetic device data
         run: bash ./gradlew --no-daemon :app:testDebugUnitTest
@@ -56,4 +59,19 @@ jobs:
           bash ./gradlew --no-daemon :app:assembleDebug
           test -s app/build/outputs/apk/debug/app-debug.apk
       - name: Run Android lint
-        run: bash ./gradlew --no-daemon :app:lintDebug
+        run: |
+          bash ./gradlew --no-daemon :app:lintDebug
+          python3 - <<'PY'
+          from collections import Counter
+          from pathlib import Path
+          from xml.etree import ElementTree
+
+          report = Path("app/build/reports/lint-results-debug.xml")
+          issues = ElementTree.parse(report).getroot().findall("issue")
+          by_severity = Counter(issue.attrib["severity"] for issue in issues)
+          print(f"Android lint severities: {dict(by_severity)}")
+          for issue in issues:
+              location = issue.find("location")
+              path = location.attrib.get("file", "") if location is not None else ""
+              print(f"{issue.attrib['severity']} [{issue.attrib['id']}] {path}: {issue.attrib['message']}")
+          PY
