@@ -29,7 +29,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Prepare Android API 36 and Build Tools 35.0.0
+      - name: Prepare Android API 37.2 with Android CLI
         run: |
           sdk="$RUNNER_TEMP/android-sdk"
           archive="$RUNNER_TEMP/android-commandline-tools.zip"
@@ -40,20 +40,59 @@ jobs:
           mkdir -p "$sdk/cmdline-tools"
           unzip -q "$archive" -d "$sdk/cmdline-tools"
           mv "$sdk/cmdline-tools/cmdline-tools" "$sdk/cmdline-tools/latest"
-          sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
-          (set +o pipefail; yes | "$sdkmanager" --sdk_root="$sdk" --licenses >/dev/null)
-          "$sdkmanager" --sdk_root="$sdk" 'platform-tools' 'platforms;android-36' 'build-tools;35.0.0'
+          # Reuse only licenses already accepted by the GitHub-hosted image.
+          cp -a "${ANDROID_HOME:?runner SDK is required}/licenses" "$sdk/"
+          android="$sdk/cmdline-tools/latest/bin/android"
+          "$android" --no-metrics --sdk="$sdk" sdk install platforms/android-37.2 build-tools/36.0.0
+          test -s "$sdk/platforms/android-37.2/android.jar"
+          test -x "$sdk/build-tools/36.0.0/aapt"
           echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
       - name: Verify Gradle wrapper and toolchain
         run: |
-          echo "ad16bca46cb71bb5887c546860d93992aeee35c1fdaf4a242b0a612375d937e0  gradle/wrapper/gradle-wrapper.jar" | sha256sum --check
+          echo "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8  gradle/wrapper/gradle-wrapper.jar" | sha256sum --check
           bash ./gradlew --version
       - name: Run Android JVM tests with synthetic device data
         run: bash ./gradlew --no-daemon :app:testDebugUnitTest
       - name: Assemble debug APK
         run: |
           bash ./gradlew --no-daemon :app:assembleDebug
-          test -s app/build/outputs/apk/debug/app-debug.apk
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" > "$RUNNER_TEMP/device-manager-badging.txt"
+          grep -Fx "sdkVersion:'24'" "$RUNNER_TEMP/device-manager-badging.txt"
+          grep -Fx "targetSdkVersion:'36'" "$RUNNER_TEMP/device-manager-badging.txt"
+          manifest="$RUNNER_TEMP/device-manager-manifest.xml"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print "$apk" > "$manifest"
+          python3 - "$manifest" <<'PY'
+          import sys
+          from xml.etree import ElementTree
+
+          android = "{http://schemas.android.com/apk/res/android}"
+          manifest = ElementTree.parse(sys.argv[1]).getroot()
+          storage = [
+              node.get(f"{android}maxSdkVersion")
+              for node in manifest.findall("uses-permission")
+              if node.get(f"{android}name") == "android.permission.WRITE_EXTERNAL_STORAGE"
+          ]
+          if storage != ["28"]:
+              raise SystemExit(f"Expected legacy storage only through API 28, got {storage!r}")
+          print("Packaged WRITE_EXTERNAL_STORAGE permission is limited to API 28")
+          PY
       - name: Run Android lint
-        run: bash ./gradlew --no-daemon :app:lintDebug
+        run: |
+          bash ./gradlew --no-daemon :app:lintDebug
+          python3 - <<'PY'
+          from collections import Counter
+          from pathlib import Path
+          from xml.etree import ElementTree
+
+          report = Path("app/build/reports/lint-results-debug.xml")
+          issues = ElementTree.parse(report).getroot().findall("issue")
+          by_severity = Counter(issue.attrib["severity"] for issue in issues)
+          print(f"Android lint severities: {dict(by_severity)}")
+          for issue in issues:
+              location = issue.find("location")
+              path = location.attrib.get("file", "") if location is not None else ""
+              print(f"{issue.attrib['severity']} [{issue.attrib['id']}] {path}: {issue.attrib['message']}")
+          PY
